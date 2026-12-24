@@ -207,6 +207,13 @@ export const adminPanelApi = {
     });
   },
 
+  updateVendorBankDetails: async (id, bankData) => {
+    return await apiRequest(`/admin/panel/vendors/${id}/bank-details`, {
+      method: 'PUT',
+      body: JSON.stringify(bankData),
+    });
+  },
+
   deleteVendor: async (id) => {
     return await apiRequest(`/admin/panel/vendors/${id}`, {
       method: 'DELETE',

@@ -28,7 +28,10 @@ import {
   FiTrash2,
   FiFilter,
   FiLayers,
-  FiExternalLink
+  FiExternalLink,
+  FiStar,
+  FiMessageSquare,
+  FiSlash
 } from 'react-icons/fi';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
@@ -47,8 +50,10 @@ export default function Vendors() {
   const prevQueryRef = useRef(searchParams.get('search') ?? '');
   const [statusFilter, setStatusFilter] = useState('All');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [ratingFilter, setRatingFilter] = useState('All');
   const [page, setPage] = useState(1);
   const [selectedVendor, setSelectedVendor] = useState(null);
+  const [reviewsVendor, setReviewsVendor] = useState(null);
   const [previewDoc, setPreviewDoc] = useState(null);
   const itemsPerPage = 8;
 
@@ -64,7 +69,7 @@ export default function Vendors() {
     }
   };
 
-  // Load Vendors dynamically matching category and status
+  // Load Vendors dynamically matching category, status, and rating quality
   const fetchVendors = async (overrideSearch) => {
     try {
       setLoading(true);
@@ -72,6 +77,7 @@ export default function Vendors() {
       const res = await adminPanelApi.getVendors({
         status: statusFilter,
         category: categoryFilter,
+        ratingQuality: ratingFilter,
         search: effectiveSearch,
       });
       if (res.success) {
@@ -91,7 +97,7 @@ export default function Vendors() {
 
   useEffect(() => {
     fetchVendors();
-  }, [statusFilter, categoryFilter]);
+  }, [statusFilter, categoryFilter, ratingFilter]);
 
   useEffect(() => {
     const q = searchParams.get('search') ?? '';
@@ -203,6 +209,38 @@ export default function Vendors() {
           fetchVendors();
         } catch (err) {
           toast.error(err.message || 'Update failed');
+        }
+      }
+    });
+  };
+
+  const handleBlock = (vendor) => {
+    Swal.fire({
+      title: isEnglish ? `Block / Suspend ${vendor.businessName}?` : `${vendor.businessName} को ब्लॉक करें?`,
+      input: 'textarea',
+      inputLabel: isEnglish ? 'Reason (e.g. Poor customer rating / quality complaints)' : 'ब्लॉक करने का कारण (उदा. खराब ग्राहक रेटिंग / शिकायतें)',
+      inputPlaceholder: isEnglish ? 'Enter reason for blocking...' : 'कारण लिखें...',
+      showCancelButton: true,
+      confirmButtonColor: '#0f172a',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: isEnglish ? 'Block Vendor' : 'ब्लॉक करें',
+      cancelButtonText: t('cancel'),
+      inputValidator: (value) => {
+        if (!value) {
+          return isEnglish ? 'Please provide a reason for blocking!' : 'कृपया कारण लिखें!';
+        }
+      }
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        try {
+          await adminPanelApi.updateVendorStatus(vendor._id, {
+            status: 'Blocked',
+            rejectionReason: result.value,
+          });
+          toast.error(isEnglish ? `${vendor.businessName} blocked` : `${vendor.businessName} को ब्लॉक कर दिया गया`);
+          fetchVendors();
+        } catch (err) {
+          toast.error(err.message || 'Block failed');
         }
       }
     });
@@ -332,9 +370,39 @@ export default function Vendors() {
 
           <div>
             <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px;">
+              ${isEnglish ? 'Initial Store Rating (Default 4★):' : 'प्रारंभिक स्टोर रेटिंग (डिफ़ॉल्ट 4★):'}
+            </label>
+            <select
+              id="swal-rating"
+              class="swal2-input"
+              style="margin: 0; width: 100%; height: 42px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 8px; background-color: #ffffff; font-size: 13px; font-weight: 700; color: #D97706;"
+            >
+              <option value="5">5.0 ★ — Excellent</option>
+              <option value="4" selected>4.0 ★ — Good (Default)</option>
+              <option value="3">3.0 ★ — Average</option>
+              <option value="2">2.0 ★ — Poor</option>
+              <option value="1">1.0 ★ — Very Poor</option>
+            </select>
+          </div>
+
+          <div>
+            <label style="display: block; font-weight: 700; color: #334155; margin-bottom: 4px;">
               ${isEnglish ? 'Full Address:' : 'दुकान/भट्ठा का पूरा पता:'}
             </label>
             <input id="swal-address" class="swal2-input" placeholder="उदा. फैजाबाद रोड, चिनहट, लखनऊ" style="margin: 0; width: 100%;">
+          </div>
+
+          <div style="border-top: 1px solid #e2e8f0; padding-top: 10px; margin-top: 4px;">
+            <span style="display: block; font-weight: 800; color: #0F172A; margin-bottom: 6px; font-size: 11px; text-transform: uppercase;">
+              ${isEnglish ? 'Bank & Payout Details (Optional):' : 'बैंकिंग एवं पेआउट विवरण (वैकल्पिक):'}
+            </span>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <input id="swal-bank-holder" class="swal2-input" placeholder="${isEnglish ? 'Account Holder Name' : 'खाताधारक का नाम'}" style="margin: 0; width: 100%; font-size: 12px;">
+              <input id="swal-bank-name" class="swal2-input" placeholder="${isEnglish ? 'Bank Name (e.g. SBI)' : 'बैंक का नाम'}" style="margin: 0; width: 100%; font-size: 12px;">
+              <input id="swal-bank-account" class="swal2-input" placeholder="${isEnglish ? 'Account Number' : 'खाता संख्या'}" style="margin: 0; width: 100%; font-size: 12px;">
+              <input id="swal-bank-ifsc" class="swal2-input" placeholder="${isEnglish ? 'IFSC Code' : 'IFSC कोड'}" style="margin: 0; width: 100%; font-size: 12px; text-transform: uppercase;">
+            </div>
+            <input id="swal-bank-upi" class="swal2-input" placeholder="${isEnglish ? 'UPI ID (e.g. shop@upi)' : 'UPI ID (वैकल्पिक)'}" style="margin: 8px 0 0 0; width: 100%; font-size: 12px;">
           </div>
         </div>
       `,
@@ -348,7 +416,13 @@ export default function Vendors() {
         const businessName = document.getElementById('swal-biz-name').value;
         const ownerFullName = document.getElementById('swal-owner-name').value;
         const mobileNumber = document.getElementById('swal-mobile').value;
+        const selectedRating = document.getElementById('swal-rating').value;
         const fullShopAddress = document.getElementById('swal-address').value;
+        const accountHolderName = document.getElementById('swal-bank-holder').value.trim();
+        const bankName = document.getElementById('swal-bank-name').value.trim();
+        const accountNumber = document.getElementById('swal-bank-account').value.trim();
+        const ifscCode = document.getElementById('swal-bank-ifsc').value.trim().toUpperCase();
+        const upiId = document.getElementById('swal-bank-upi').value.trim().toLowerCase();
 
         if (!businessName || !ownerFullName || !mobileNumber) {
           Swal.showValidationMessage(isEnglish ? 'Please fill required fields!' : 'कृपया आवश्यक विवरण भरें!');
@@ -362,7 +436,15 @@ export default function Vendors() {
           businessType: selectedCategory,
           businessCategories: [selectedCategory],
           fullShopAddress,
+          rating: Number(selectedRating) || 4,
           status: 'Approved',
+          bankDetails: {
+            accountHolderName,
+            bankName,
+            accountNumber,
+            ifscCode,
+            upiId,
+          },
         };
       }
     }).then(async (result) => {
@@ -446,9 +528,28 @@ export default function Vendors() {
             </select>
           </div>
 
+          {/* Rating Quality Filter Dropdown */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
+              <FiStar size={13} className="text-amber-500" />
+              <span>{isEnglish ? 'Rating:' : 'रेटिंग:'}</span>
+            </span>
+            <select
+              value={ratingFilter}
+              onChange={(e) => { setRatingFilter(e.target.value); setPage(1); }}
+              className="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-xl focus:outline-none focus:border-primary"
+            >
+              <option value="All">{isEnglish ? 'All Ratings' : 'सभी रेटिंग'}</option>
+              <option value="Good">{isEnglish ? 'Good (4★ & above)' : 'अच्छी (Good 4★+)'}</option>
+              <option value="Average">{isEnglish ? 'Average (3 - 3.9★)' : 'औसत (Average)'}</option>
+              <option value="Poor">{isEnglish ? 'Poor (Below 3★)' : 'खराब (Poor <3★)'}</option>
+              <option value="Unrated">{isEnglish ? 'Unrated' : 'कोई रेटिंग नहीं'}</option>
+            </select>
+          </div>
+
           {/* Status Filters */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-            {['All', 'Pending', 'Approved', 'Rejected', 'Resubmit'].map(status => (
+            {['All', 'Pending', 'Approved', 'Rejected', 'Resubmit', 'Blocked'].map(status => (
               <button
                 key={status}
                 onClick={() => { setStatusFilter(status); setPage(1); }}
@@ -461,7 +562,8 @@ export default function Vendors() {
                 {status === 'All' ? t('allVendors') :
                  status === 'Pending' ? (isEnglish ? 'Pending' : 'पेंडिंग (Pending)') :
                  status === 'Approved' ? (isEnglish ? 'Approved' : 'स्वीकृत (Approved)') :
-                 status === 'Rejected' ? (isEnglish ? 'Rejected' : 'अस्वीकृत (Rejected)') : 
+                 status === 'Rejected' ? (isEnglish ? 'Rejected' : 'अस्वीकृत (Rejected)') :
+                 status === 'Blocked' ? (isEnglish ? 'Blocked' : 'ब्लॉक (Blocked)') :
                  (isEnglish ? 'Resubmit' : 'री-सबमिट (Resubmit)')}
               </button>
             ))}
@@ -494,6 +596,7 @@ export default function Vendors() {
                   <Th color="slate.500" fontSize="11px">{t('colOwnerContact')}</Th>
                   <Th color="slate.500" fontSize="11px">{t('colAddressArea')}</Th>
                   <Th color="slate.500" fontSize="11px">{t('colDocKYC')}</Th>
+                  <Th color="slate.500" fontSize="11px">{isEnglish ? 'Rating & Reviews' : 'रेटिंग व रिव्यू'}</Th>
                   <Th color="slate.500" fontSize="11px">{t('status')}</Th>
                   <Th color="slate.500" fontSize="11px" textAlign="right">{t('colAdminAction')}</Th>
                 </Tr>
@@ -555,13 +658,61 @@ export default function Vendors() {
                       </div>
                     </Td>
 
+                    {/* Rating & Quality Badge */}
+                    <Td>
+                      {(() => {
+                        const rVal = Number(vendor.rating ?? 0);
+                        const qLabel =
+                          vendor.ratingQuality ||
+                          (rVal <= 0 && !vendor.totalReviews
+                            ? 'Unrated'
+                            : rVal < 3
+                            ? 'Poor'
+                            : rVal < 4
+                            ? 'Average'
+                            : 'Good');
+                        const qColor =
+                          qLabel === 'Good'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : qLabel === 'Average'
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : qLabel === 'Poor'
+                            ? 'bg-red-50 text-red-700 border-red-200'
+                            : 'bg-slate-100 text-slate-500 border-slate-200';
+                        return (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-extrabold text-[11px] border border-amber-200">
+                                <FiStar size={11} className="fill-amber-400 text-amber-500" />
+                                {rVal > 0 ? rVal.toFixed(1) : 'N/A'}
+                              </span>
+                              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${qColor}`}>
+                                {qLabel}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setReviewsVendor(vendor)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+                            >
+                              <FiMessageSquare size={11} />
+                              <span>
+                                {vendor.totalReviews || 0} {isEnglish ? 'reviews' : 'रिव्यू'}
+                                {vendor.poorReviewsCount > 0 ? ` (${vendor.poorReviewsCount} poor)` : ''}
+                              </span>
+                            </button>
+                          </div>
+                        );
+                      })()}
+                    </Td>
+
                     {/* Status Badge */}
                     <Td>
                       <Badge
                         colorScheme={
                           vendor.status === 'Approved' ? 'green' :
                           vendor.status === 'Pending' ? 'orange' :
-                          vendor.status === 'Rejected' ? 'red' : 'purple'
+                          vendor.status === 'Rejected' || vendor.status === 'Blocked' ? 'red' : 'purple'
                         }
                         borderRadius="8px"
                         px={2.5}
@@ -582,6 +733,14 @@ export default function Vendors() {
                         >
                           <FiExternalLink size={13} />
                           <span>Track 360°</span>
+                        </button>
+
+                        <button
+                          onClick={() => setReviewsVendor(vendor)}
+                          title={isEnglish ? 'View Customer Reviews & Quality Action' : 'ग्राहक रिव्यू देखें व एक्शन लें'}
+                          className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                        >
+                          <FiStar size={16} />
                         </button>
 
                         <button
@@ -610,7 +769,15 @@ export default function Vendors() {
                           </button>
                         )}
 
-                        {vendor.status !== 'Rejected' && (
+                        {vendor.status === 'Approved' ? (
+                          <button
+                            onClick={() => handleBlock(vendor)}
+                            title={isEnglish ? 'Block / Suspend Vendor' : 'वेंडर को ब्लॉक करें'}
+                            className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                          >
+                            <FiSlash size={16} />
+                          </button>
+                        ) : vendor.status !== 'Rejected' && vendor.status !== 'Blocked' && (
                           <button
                             onClick={() => handleReject(vendor)}
                             title={t('rejectVendorBtn')}
@@ -719,6 +886,44 @@ export default function Vendors() {
                 </div>
               </div>
 
+              {/* Bank & Settlement Details */}
+              <div className="mb-4 p-3.5 bg-blue-50/50 rounded-2xl border border-blue-100">
+                <div className="flex items-center justify-between mb-2">
+                  <h5 className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                    {isEnglish ? 'Bank & Settlement Account:' : 'बैंकिंग एवं पेआउट विवरण:'}
+                  </h5>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    selectedVendor.bankDetails?.isVerified
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-amber-100 text-amber-700'
+                  }`}>
+                    {selectedVendor.bankDetails?.isVerified ? 'Verified' : 'Pending Verification'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div>
+                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Holder Name</span>
+                    <span className="font-semibold text-slate-800">{selectedVendor.bankDetails?.accountHolderName || 'Not provided'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Bank Name</span>
+                    <span className="font-semibold text-slate-800">{selectedVendor.bankDetails?.bankName || 'Not provided'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Account Number</span>
+                    <span className="font-mono font-bold text-slate-800">{selectedVendor.bankDetails?.accountNumber || 'Not provided'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 font-bold uppercase block">IFSC Code</span>
+                    <span className="font-mono font-bold text-slate-800">{selectedVendor.bankDetails?.ifscCode || 'Not provided'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 font-bold uppercase block">UPI ID</span>
+                    <span className="font-semibold text-slate-800">{selectedVendor.bankDetails?.upiId || 'Not provided'}</span>
+                  </div>
+                </div>
+              </div>
+
               {/* Real Uploaded Document Files & Images (Categorized in backend uploads folder) */}
               <div className="space-y-3">
                 <h5 className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
@@ -810,6 +1015,168 @@ export default function Vendors() {
                   {t('approveVendorBtn')}
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Customer Reviews & Quality Action Modal */}
+      {reviewsVendor && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setReviewsVendor(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-extrabold text-xs border border-amber-200">
+                    <FiStar size={12} className="fill-amber-400 text-amber-500" />
+                    {Number(reviewsVendor.rating || 0) > 0 ? Number(reviewsVendor.rating).toFixed(1) : 'N/A'}
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                      reviewsVendor.ratingQuality === 'Good'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : reviewsVendor.ratingQuality === 'Average'
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : reviewsVendor.ratingQuality === 'Poor'
+                        ? 'bg-red-50 text-red-700 border-red-200'
+                        : 'bg-slate-100 text-slate-500 border-slate-200'
+                    }`}
+                  >
+                    {reviewsVendor.ratingQuality || 'Unrated'}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    ({reviewsVendor.totalReviews || 0} {isEnglish ? 'Customer Reviews' : 'ग्राहक रिव्यू'})
+                  </span>
+                </div>
+                <h3 className="text-lg font-extrabold text-slate-900 mt-1.5">{reviewsVendor.businessName}</h3>
+                <p className="text-xs text-slate-500">
+                  {reviewsVendor.ownerFullName} • +91 {reviewsVendor.mobileNumber} • Status: <b>{reviewsVendor.status}</b>
+                </p>
+              </div>
+              <button
+                onClick={() => setReviewsVendor(null)}
+                className="p-2 text-slate-400 hover:text-slate-700 rounded-xl hover:bg-slate-100"
+              >
+                ✕
+              </button>
+            </div>
+
+            {reviewsVendor.ratingQuality === 'Poor' && (
+              <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-800 font-semibold flex items-center gap-2.5">
+                <FiAlertTriangle size={18} className="text-red-600 shrink-0" />
+                <span>
+                  {isEnglish
+                    ? 'Low Rating Alert: This vendor currently has a Poor rating (< 3.0★). Review customer feedback and block or warn if needed.'
+                    : 'चेतावनी: इस वेंडर की रेटिंग खराब (Poor < 3.0★) है। ग्राहक रिव्यू देखकर उचित एक्शन लें।'}
+                </span>
+              </div>
+            )}
+
+            <div className="space-y-3">
+              {(!reviewsVendor.recentReviews || reviewsVendor.recentReviews.length === 0) ? (
+                <div className="text-center py-10 bg-slate-50 rounded-2xl border border-slate-100 text-slate-400">
+                  <FiMessageSquare size={32} className="mx-auto mb-2 opacity-40" />
+                  <p className="text-xs font-bold text-slate-600">
+                    {isEnglish ? 'No customer reviews submitted yet' : 'अभी तक कोई ग्राहक रिव्यू नहीं आया है'}
+                  </p>
+                  <p className="text-[11px] mt-0.5">
+                    {isEnglish
+                      ? 'Customer ratings will appear here once delivered orders are reviewed.'
+                      : 'डिलीवरी पूरी होने पर ग्राहक द्वारा दी गई रेटिंग व रिव्यू यहाँ दिखेंगे।'}
+                  </p>
+                </div>
+              ) : (
+                reviewsVendor.recentReviews.map((rev, idx) => {
+                  const isPoorRev = rev.rating <= 2;
+                  const isGoodRev = rev.rating >= 4;
+                  return (
+                    <div
+                      key={`${rev.orderId}-${idx}`}
+                      className={`p-3.5 rounded-2xl border ${
+                        isPoorRev
+                          ? 'bg-red-50/40 border-red-200'
+                          : isGoodRev
+                          ? 'bg-emerald-50/30 border-emerald-200'
+                          : 'bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">
+                            {rev.customer} <span className="font-normal text-slate-500">• #{rev.orderId}</span>
+                          </p>
+                          {rev.items && (
+                            <p className="text-[11px] text-slate-500 truncate max-w-md">{rev.items}</p>
+                          )}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-extrabold ${
+                              isPoorRev
+                                ? 'bg-red-100 text-red-700'
+                                : isGoodRev
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : 'bg-amber-100 text-amber-700'
+                            }`}
+                          >
+                            {rev.rating} ★ ({isPoorRev ? 'Poor' : isGoodRev ? 'Good' : 'Average'})
+                          </span>
+                          <p className="text-[10px] text-slate-400 mt-0.5">
+                            {rev.reviewedAt ? new Date(rev.reviewedAt).toLocaleDateString('en-IN') : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="text-xs text-slate-700 mt-2 italic">
+                        {rev.review ? `"${rev.review}"` : (isEnglish ? 'No written comment.' : 'कोई लिखित टिप्पणी नहीं।')}
+                      </p>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Admin Actions based on Rating */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-2">
+                {reviewsVendor.status === 'Approved' ? (
+                  <button
+                    onClick={() => { const v = reviewsVendor; setReviewsVendor(null); handleBlock(v); }}
+                    className="px-3.5 py-2 text-xs font-bold bg-red-600 text-white rounded-xl hover:bg-red-700 flex items-center gap-1.5"
+                  >
+                    <FiSlash size={13} />
+                    <span>{isEnglish ? 'Block / Suspend Store' : 'स्टोर ब्लॉक करें'}</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => { const v = reviewsVendor; setReviewsVendor(null); handleApprove(v); }}
+                    className="px-3.5 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 flex items-center gap-1.5"
+                  >
+                    <FiCheckCircle size={13} />
+                    <span>{reviewsVendor.status === 'Blocked' ? 'Unblock & Approve' : t('approveVendorBtn')}</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => { const v = reviewsVendor; setReviewsVendor(null); handleResubmit(v); }}
+                  className="px-3.5 py-2 text-xs font-bold bg-amber-500 text-white rounded-xl hover:bg-amber-600 flex items-center gap-1.5"
+                >
+                  <FiRepeat size={13} />
+                  <span>{isEnglish ? 'Send Warning / Resubmit' : 'चेतावनी / री-सबमिट भेजें'}</span>
+                </button>
+              </div>
+
+              <button
+                onClick={() => setReviewsVendor(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+              >
+                {t('close')}
+              </button>
             </div>
           </div>
         </div>

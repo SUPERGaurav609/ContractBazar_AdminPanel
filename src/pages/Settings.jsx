@@ -86,7 +86,9 @@ export default function Settings() {
     defaultPerKmCharge: 15,
     maxDeliveryRadiusKm: 50,
     defaultCommissionType: 'Percentage',
-    defaultCommissionRate: 5,
+    defaultCommissionRate: 7,
+    steelCementCommissionRate: 3,
+    advancePaymentPercentage: 25,
     minPayoutAmount: 1000,
     payoutCycleDays: 7,
     allowNewVendorRegistrations: true,
@@ -361,13 +363,29 @@ export default function Settings() {
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-                  {t('lblDefaultCommRate')} ({formData.defaultCommissionType === 'Percentage' ? '%' : '₹'})
+                  {isEnglish ? 'Other Materials Default Rate' : 'बाकी मटेरियल डिफॉल्ट कमीशन'} ({formData.defaultCommissionType === 'Percentage' ? '%' : '₹'})
                 </label>
                 <input
                   type="number"
-                  value={formData.defaultCommissionRate}
+                  step="0.5"
+                  value={formData.defaultCommissionRate ?? 7}
                   onChange={(e) => handleChange('defaultCommissionRate', Number(e.target.value))}
                   className="w-full bg-slate-50 text-slate-900 text-sm px-4 py-3 rounded-xl border border-slate-200 focus:bg-white focus:border-primary focus:outline-none transition-all font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                  {isEnglish ? 'Sariya (Steel) & Cement Commission (%)' : 'सरिया (स्टील) और सीमेंट कमीशन (%)'}
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  max="100"
+                  value={formData.steelCementCommissionRate ?? 3}
+                  onChange={(e) => handleChange('steelCementCommissionRate', Number(e.target.value))}
+                  className="w-full bg-emerald-50/60 text-slate-900 text-sm px-4 py-3 rounded-xl border border-emerald-200 focus:bg-white focus:border-primary focus:outline-none transition-all font-bold"
                 />
               </div>
 
@@ -393,6 +411,36 @@ export default function Settings() {
                   onChange={(e) => handleChange('payoutCycleDays', Number(e.target.value))}
                   className="w-full bg-slate-50 text-slate-900 text-sm px-4 py-3 rounded-xl border border-slate-200 focus:bg-white focus:border-primary focus:outline-none transition-all font-semibold"
                 />
+              </div>
+
+              <div className="md:col-span-2 p-4 rounded-2xl bg-blue-50/70 border border-blue-200/80">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-blue-900">
+                      {isEnglish ? 'Mandatory Material Advance Payment (%)' : 'अनिवार्य मटेरियल एडवांस पेमेंट (%)'}
+                    </label>
+                    <p className="text-xs text-blue-700 mt-1">
+                      {isEnglish
+                        ? 'Customers pay this % of material rate as Advance (via Online or COD) on every order.'
+                        : 'हर ऑर्डर (COD व Online) पर ग्राहक को मटेरियल रेट का इतना % एडवांस (Online या COD) देना होगा।'}
+                    </p>
+                  </div>
+                  <div className="w-full sm:w-40 shrink-0">
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={formData.advancePaymentPercentage ?? 25}
+                      onChange={(e) =>
+                        handleChange(
+                          'advancePaymentPercentage',
+                          Math.min(100, Math.max(0, Number(e.target.value) || 0))
+                        )
+                      }
+                      className="w-full bg-white text-slate-900 text-sm px-4 py-3 rounded-xl border border-blue-200 focus:border-primary focus:outline-none transition-all font-bold text-center"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           )}

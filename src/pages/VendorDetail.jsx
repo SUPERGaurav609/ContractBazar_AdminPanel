@@ -41,6 +41,8 @@ import {
   FiExternalLink,
   FiXCircle,
   FiRepeat,
+  FiStar,
+  FiAlertTriangle,
 } from 'react-icons/fi';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
@@ -77,6 +79,85 @@ export default function VendorDetail() {
     } finally {
       setActionLoading(false);
     }
+  };
+
+  const handleToggleBankVerification = async (nextVerified) => {
+    setActionLoading(true);
+    try {
+      const res = await adminPanelApi.updateVendorBankDetails(id, {
+        isVerified: nextVerified,
+      });
+      if (res?.success) {
+        toast.success(nextVerified ? 'Bank details verified!' : 'Bank verification removed');
+        fetchVendorDetail();
+      } else {
+        toast.error(res?.message || 'Failed to update bank verification');
+      }
+    } catch (err) {
+      toast.error(err.message || 'Error updating bank verification');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleEditBankModal = () => {
+    const bd = vendor?.bankDetails || {};
+    Swal.fire({
+      title: 'Edit Vendor Bank & Payout Details',
+      html: `
+        <div style="text-align: left; font-size: 12px; display: flex; flex-direction: column; gap: 10px;">
+          <div>
+            <label style="display:block;font-weight:700;color:#334155;margin-bottom:4px;">Account Holder Name:</label>
+            <input id="swal-bd-holder" class="swal2-input" value="${String(bd.accountHolderName || vendor?.ownerFullName || '').replace(/"/g, '&quot;')}" style="margin:0;width:100%;">
+          </div>
+          <div>
+            <label style="display:block;font-weight:700;color:#334155;margin-bottom:4px;">Bank Account Number:</label>
+            <input id="swal-bd-acc" class="swal2-input" value="${String(bd.accountNumber || vendor?.bankAccountNumber || '').replace(/"/g, '&quot;')}" style="margin:0;width:100%;">
+          </div>
+          <div>
+            <label style="display:block;font-weight:700;color:#334155;margin-bottom:4px;">IFSC Code:</label>
+            <input id="swal-bd-ifsc" class="swal2-input" value="${String(bd.ifscCode || vendor?.bankIfscCode || '').replace(/"/g, '&quot;')}" style="margin:0;width:100%;text-transform:uppercase;">
+          </div>
+          <div>
+            <label style="display:block;font-weight:700;color:#334155;margin-bottom:4px;">Bank Name:</label>
+            <input id="swal-bd-bank" class="swal2-input" value="${String(bd.bankName || '').replace(/"/g, '&quot;')}" style="margin:0;width:100%;">
+          </div>
+          <div>
+            <label style="display:block;font-weight:700;color:#334155;margin-bottom:4px;">UPI ID:</label>
+            <input id="swal-bd-upi" class="swal2-input" value="${String(bd.upiId || '').replace(/"/g, '&quot;')}" style="margin:0;width:100%;">
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-weight:700;color:#0F172A;margin-top:4px;">
+            <input id="swal-bd-verified" type="checkbox" ${bd.isVerified ? 'checked' : ''} />
+            Mark Bank Details as Verified
+          </label>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonColor: '#0052CC',
+      confirmButtonText: 'Save Bank Details',
+      preConfirm: () => ({
+        accountHolderName: document.getElementById('swal-bd-holder').value.trim(),
+        accountNumber: document.getElementById('swal-bd-acc').value.trim(),
+        ifscCode: document.getElementById('swal-bd-ifsc').value.trim().toUpperCase(),
+        bankName: document.getElementById('swal-bd-bank').value.trim(),
+        upiId: document.getElementById('swal-bd-upi').value.trim().toLowerCase(),
+        isVerified: document.getElementById('swal-bd-verified').checked,
+      }),
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        try {
+          const res = await adminPanelApi.updateVendorBankDetails(id, result.value);
+          if (res?.success) {
+            toast.success('Bank details saved!');
+            fetchVendorDetail();
+          } else {
+            toast.error(res?.message || 'Failed to save bank details');
+          }
+        } catch (err) {
+          toast.error(err.message || 'Error saving bank details');
+        }
+      }
+    });
   };
 
   const confirmApprove = () => {
@@ -199,7 +280,18 @@ export default function VendorDetail() {
     );
   }
 
-  const { vendor, stats, products = [], orders = [], drivers = [], customers = [] } = data;
+  const { vendor, stats, ratingSummary = {}, reviews = [], products = [], orders = [], drivers = [], customers = [] } = data;
+  const vendorRating = Number(ratingSummary.rating ?? vendor.rating ?? 4);
+  const vendorTotalReviews = Number(ratingSummary.totalReviews ?? vendor.totalReviews ?? reviews.length ?? 0);
+  const ratingQuality =
+    ratingSummary.ratingQuality ||
+    (vendorRating <= 0 && vendorTotalReviews === 0
+      ? 'Unrated'
+      : vendorRating < 3
+      ? 'Poor'
+      : vendorRating < 4
+      ? 'Average'
+      : 'Good');
 
   return (
     <Box p={{ base: 4, md: 6 }} maxW="1400px" mx="auto">
@@ -245,9 +337,26 @@ export default function VendorDetail() {
               >
                 {vendor.isStoreOnline ? 'Store Online' : 'Store Offline'}
               </Badge>
+              <Badge
+                colorScheme={
+                  ratingQuality === 'Good'
+                    ? 'green'
+                    : ratingQuality === 'Average'
+                    ? 'orange'
+                    : ratingQuality === 'Poor'
+                    ? 'red'
+                    : 'gray'
+                }
+                px={2.5}
+                py={0.5}
+                borderRadius="full"
+                fontSize="12px"
+              >
+                ★ {vendorRating > 0 ? vendorRating.toFixed(1) : 'N/A'} • {ratingQuality} ({vendorTotalReviews} reviews)
+              </Badge>
             </Flex>
             <Text fontSize="13px" color="#64748B" mt={0.5}>
-              Owner: {vendor.ownerName} • Phone: {vendor.contactNumber} • Registered on:{' '}
+              Owner: {vendor.ownerFullName || vendor.ownerName} • Phone: {vendor.mobileNumber || vendor.contactNumber} • Registered on:{' '}
               {new Date(vendor.createdAt).toLocaleDateString('en-IN', {
                 day: 'numeric',
                 month: 'short',
@@ -325,6 +434,38 @@ export default function VendorDetail() {
           )}
         </Flex>
       </Flex>
+
+      {/* Poor Rating Alert Banner */}
+      {ratingQuality === 'Poor' && (
+        <Flex
+          mb={5}
+          p={4}
+          bg="#FEF2F2"
+          border="1px solid #FECACA"
+          borderRadius="14px"
+          align="center"
+          justify="space-between"
+          flexWrap="wrap"
+          gap={3}
+        >
+          <Flex align="center" gap={3}>
+            <FiAlertTriangle size={20} color="#DC2626" />
+            <Box>
+              <Text fontSize="13px" fontWeight="800" color="#991B1B">
+                Poor Customer Rating Alert ({vendorRating.toFixed(1)} ★)
+              </Text>
+              <Text fontSize="12px" color="#B91C1C">
+                Customers have rated this vendor below 3.0★ ({ratingSummary.poorCount || 0} poor reviews). Inspect reviews and Block or Warn if needed.
+              </Text>
+            </Box>
+          </Flex>
+          {vendor.status === 'Approved' && (
+            <Button size="sm" colorScheme="red" onClick={confirmBlock} isLoading={actionLoading}>
+              Block Vendor
+            </Button>
+          )}
+        </Flex>
+      )}
 
       {/* KPI Cards: Revenue, Commissions, Metrics */}
       <SimpleGrid columns={{ base: 2, sm: 3, md: 6 }} spacing={4} mb={6}>
@@ -422,12 +563,13 @@ export default function VendorDetail() {
       {/* Tabs Section: Products, Orders, Fleet/Drivers, Customers, KYC Details */}
       <Box bg="white" borderRadius="16px" boxShadow="sm" border="1px solid #E2E8F0" p={5}>
         <Tabs variant="enclosed" colorScheme="blue">
-          <TabList>
+          <TabList flexWrap="wrap">
             <Tab fontWeight="700">Products Listed ({products.length})</Tab>
             <Tab fontWeight="700">Orders History ({orders.length})</Tab>
             <Tab fontWeight="700">Fleet Drivers ({drivers.length})</Tab>
             <Tab fontWeight="700">Customer Base ({customers.length})</Tab>
-            <Tab fontWeight="700">KYC & Business Details</Tab>
+            <Tab fontWeight="700">Customer Reviews ({reviews.length})</Tab>
+            <Tab fontWeight="700">KYC &amp; Business Details</Tab>
           </TabList>
 
           <TabPanels mt={4}>
@@ -501,6 +643,7 @@ export default function VendorDetail() {
                         <Th>Customer</Th>
                         <Th>Items Ordered</Th>
                         <Th>Total Amount</Th>
+                        <Th>Advance (25%) &amp; Balance</Th>
                         <Th>Admin Commission</Th>
                         <Th>Status</Th>
                         <Th>Driver Assigned</Th>
@@ -524,6 +667,40 @@ export default function VendorDetail() {
                           </Td>
                           <Td fontWeight="700" color="#0F172A">
                             ₹{(o.totalAmount || 0).toLocaleString('en-IN')}
+                          </Td>
+                          <Td>
+                            {(() => {
+                              const advPct = o.advancePercentage ?? 25;
+                              const matAmt =
+                                o.materialAmount > 0
+                                  ? o.materialAmount
+                                  : Math.max(0, (o.totalAmount || 0) - (o.deliveryCharge || 0));
+                              const advAmt =
+                                o.advanceAmount > 0
+                                  ? o.advanceAmount
+                                  : Math.round((matAmt * advPct) / 100);
+                              const advMode =
+                                o.advancePaymentMode ||
+                                (o.paymentMode === 'Online' || (o.advancePaid || 0) > 0 ? 'Online' : 'COD');
+                              const advPaidFlag =
+                                o.advancePaymentStatus === 'Paid' ||
+                                (o.advancePaid || 0) > 0 ||
+                                o.paymentMode === 'Online';
+                              const balAmt =
+                                o.balanceAmount != null
+                                  ? o.balanceAmount
+                                  : Math.max(0, (o.totalAmount || 0) - (o.advancePaid || 0));
+                              return (
+                                <Box fontSize="11px">
+                                  <Text fontWeight="700" color={advPaidFlag ? '#16A34A' : '#D97706'}>
+                                    {advPct}% Adv: ₹{advAmt.toLocaleString('en-IN')} ({advMode}{advPaidFlag ? ' Paid' : ' COD'})
+                                  </Text>
+                                  <Text fontSize="10px" color="#64748B">
+                                    Paid: ₹{(o.advancePaid || 0).toLocaleString('en-IN')} • Bal: ₹{balAmt.toLocaleString('en-IN')}
+                                  </Text>
+                                </Box>
+                              );
+                            })()}
                           </Td>
                           <Td fontWeight="700" color="#D97706">
                             ₹{(o.adminCommission || 0).toLocaleString('en-IN')}
@@ -651,17 +828,110 @@ export default function VendorDetail() {
               )}
             </TabPanel>
 
-            {/* TAB 5: KYC & BUSINESS DETAILS */}
+            {/* TAB 5: CUSTOMER REVIEWS & RATING */}
+            <TabPanel p={0}>
+              <Flex justify="space-between" align="center" mb={4} flexWrap="wrap" gap={3} bg="#F8FAFC" p={4} borderRadius="12px" border="1px solid #E2E8F0">
+                <Flex align="center" gap={3}>
+                  <Flex align="center" gap={1.5} bg="#FEF3C7" px={3} py={1.5} borderRadius="10px" border="1px solid #FDE68A">
+                    <FiStar color="#D97706" />
+                    <Text fontWeight="800" fontSize="16px" color="#92400E">
+                      {vendorRating > 0 ? vendorRating.toFixed(1) : 'N/A'}
+                    </Text>
+                  </Flex>
+                  <Box>
+                    <Text fontWeight="800" fontSize="14px" color="#0F172A">
+                      Overall Quality: {ratingQuality}
+                    </Text>
+                    <Text fontSize="12px" color="#64748B">
+                      {vendorTotalReviews} total reviews • {ratingSummary.goodCount || 0} Good • {ratingSummary.averageCount || 0} Average • {ratingSummary.poorCount || 0} Poor
+                    </Text>
+                  </Box>
+                </Flex>
+                {vendor.status === 'Approved' && (
+                  <Button size="sm" colorScheme="red" variant="outline" onClick={confirmBlock} isLoading={actionLoading}>
+                    Block / Suspend Vendor
+                  </Button>
+                )}
+              </Flex>
+
+              {reviews.length === 0 ? (
+                <Text p={6} textAlign="center" color="#94A3B8">
+                  No customer reviews submitted for this vendor yet.
+                </Text>
+              ) : (
+                <Box overflowX="auto">
+                  <Table variant="simple" size="sm">
+                    <Thead bg="#F8FAFC">
+                      <Tr>
+                        <Th>Order ID</Th>
+                        <Th>Customer</Th>
+                        <Th>Items</Th>
+                        <Th>Rating</Th>
+                        <Th>Customer Feedback</Th>
+                        <Th>Date</Th>
+                      </Tr>
+                    </Thead>
+                    <Tbody>
+                      {reviews.map((rev, idx) => (
+                        <Tr key={`${rev.orderId}-${idx}`}>
+                          <Td fontWeight="700">{rev.orderId}</Td>
+                          <Td>
+                            <Text fontWeight="600">{rev.customer}</Text>
+                            <Text fontSize="11px" color="#64748B">{rev.customerPhone}</Text>
+                          </Td>
+                          <Td maxW="200px" isTruncated fontSize="12px">{rev.items}</Td>
+                          <Td>
+                            <Badge colorScheme={rev.rating <= 2 ? 'red' : rev.rating === 3 ? 'orange' : 'green'}>
+                              {rev.rating} ★ ({rev.rating <= 2 ? 'Poor' : rev.rating === 3 ? 'Average' : 'Good'})
+                            </Badge>
+                          </Td>
+                          <Td maxW="280px" fontSize="12px" color="#334155">
+                            {rev.review || 'No written comment'}
+                          </Td>
+                          <Td fontSize="11px" color="#64748B">
+                            {rev.reviewedAt ? new Date(rev.reviewedAt).toLocaleDateString('en-IN') : ''}
+                          </Td>
+                        </Tr>
+                      ))}
+                    </Tbody>
+                  </Table>
+                </Box>
+              )}
+            </TabPanel>
+
+            {/* TAB 6: KYC & BUSINESS DETAILS */}
             <TabPanel p={2}>
               <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
                 <Box bg="#F8FAFC" p={4} borderRadius="12px" border="1px solid #E2E8F0">
-                  <Text fontWeight="800" fontSize="15px" color="#0F172A" mb={3}>
-                    Business & Bank Info
-                  </Text>
+                  <Flex justify="space-between" align="center" mb={3} wrap="wrap" gap={2}>
+                    <Flex align="center" gap={2}>
+                      <Text fontWeight="800" fontSize="15px" color="#0F172A">
+                        Business & Bank Info
+                      </Text>
+                      <Badge colorScheme={vendor.bankDetails?.isVerified ? 'green' : 'orange'}>
+                        {vendor.bankDetails?.isVerified ? 'Bank Verified' : 'Bank Pending'}
+                      </Badge>
+                    </Flex>
+                    <Flex gap={2}>
+                      <Button size="xs" variant="outline" colorScheme="blue" onClick={handleEditBankModal}>
+                        Edit Bank
+                      </Button>
+                      {(vendor.bankDetails?.accountNumber || vendor.bankDetails?.upiId) && (
+                        <Button
+                          size="xs"
+                          colorScheme={vendor.bankDetails?.isVerified ? 'gray' : 'green'}
+                          onClick={() => handleToggleBankVerification(!vendor.bankDetails?.isVerified)}
+                          isLoading={actionLoading}
+                        >
+                          {vendor.bankDetails?.isVerified ? 'Unverify' : 'Verify Bank'}
+                        </Button>
+                      )}
+                    </Flex>
+                  </Flex>
                   <Stack spacing={2} fontSize="13px">
                     <Flex justify="space-between">
                       <Text color="#64748B">Shop / Bhattha Address:</Text>
-                      <Text fontWeight="600">{vendor.fullShopAddress || 'N/A'}</Text>
+                      <Text fontWeight="600" textAlign="right">{vendor.fullShopAddress || 'N/A'}</Text>
                     </Flex>
                     <Flex justify="space-between">
                       <Text color="#64748B">City / District:</Text>
@@ -669,19 +939,36 @@ export default function VendorDetail() {
                     </Flex>
                     <Flex justify="space-between">
                       <Text color="#64748B">Business Categories:</Text>
-                      <Text fontWeight="600">
+                      <Text fontWeight="600" textAlign="right">
                         {Array.isArray(vendor.businessCategories)
                           ? vendor.businessCategories.join(', ')
                           : vendor.businessCategories || 'Building Materials'}
                       </Text>
                     </Flex>
+                    <Divider my={1} />
+                    <Flex justify="space-between">
+                      <Text color="#64748B">Account Holder:</Text>
+                      <Text fontWeight="600">{vendor.bankDetails?.accountHolderName || 'Not provided'}</Text>
+                    </Flex>
+                    <Flex justify="space-between">
+                      <Text color="#64748B">Bank Name:</Text>
+                      <Text fontWeight="600">{vendor.bankDetails?.bankName || 'Not provided'}</Text>
+                    </Flex>
                     <Flex justify="space-between">
                       <Text color="#64748B">Bank Account No:</Text>
-                      <Text fontWeight="600">{vendor.bankAccountNumber || 'Not provided'}</Text>
+                      <Text fontWeight="600" fontFamily="mono">
+                        {vendor.bankDetails?.accountNumber || vendor.bankAccountNumber || 'Not provided'}
+                      </Text>
                     </Flex>
                     <Flex justify="space-between">
                       <Text color="#64748B">Bank IFSC:</Text>
-                      <Text fontWeight="600">{vendor.bankIfscCode || 'Not provided'}</Text>
+                      <Text fontWeight="600" fontFamily="mono">
+                        {vendor.bankDetails?.ifscCode || vendor.bankIfscCode || 'Not provided'}
+                      </Text>
+                    </Flex>
+                    <Flex justify="space-between">
+                      <Text color="#64748B">UPI ID:</Text>
+                      <Text fontWeight="600">{vendor.bankDetails?.upiId || 'Not provided'}</Text>
                     </Flex>
                   </Stack>
                 </Box>

@@ -10,7 +10,7 @@ import {
   Skeleton, 
   Stack 
 } from '@chakra-ui/react';
-import { FiPlus, FiEdit2, FiTrash2, FiPercent, FiLayers, FiRefreshCw, FiUsers, FiImage } from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiPercent, FiLayers, FiRefreshCw, FiUsers, FiImage, FiPackage, FiEye, FiSearch, FiX } from 'react-icons/fi';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
 import { adminPanelApi } from '../services/api';
@@ -33,6 +33,8 @@ export default function Categories() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedCategoryMaterials, setSelectedCategoryMaterials] = useState(null);
+  const [materialSearch, setMaterialSearch] = useState('');
   const { t, isEnglish } = useLanguage();
 
   const fetchCategories = async (isSilent = false) => {
@@ -77,7 +79,7 @@ export default function Categories() {
           </select>
           
           <label style="font-weight: bold; display: block; margin-bottom: 4px;">${t('lblCommissionRate')}</label>
-          <input id="swal-comm-rate" type="number" step="0.5" class="swal2-input" placeholder="e.g. 5 or 15" style="margin: 0 0 12px 0; width: 100%;">
+          <input id="swal-comm-rate" type="number" step="0.5" value="7" class="swal2-input" placeholder="3% for Sariya/Cement, 7% for others" style="margin: 0 0 12px 0; width: 100%;">
 
           <label style="font-weight: bold; display: block; margin-bottom: 4px;">${t('lblUnits')}</label>
           <input id="swal-cat-units" class="swal2-input" placeholder="Piece, 1000 Pcs, Bag, CFT, Ton" style="margin: 0 0 12px 0; width: 100%;">
@@ -91,6 +93,23 @@ export default function Categories() {
         </div>
       `,
       didOpen: () => {
+        const nameInput = document.getElementById('swal-cat-name');
+        const rateInput = document.getElementById('swal-comm-rate');
+        let rateManuallyEdited = false;
+
+        if (rateInput) {
+          rateInput.addEventListener('input', () => {
+            rateManuallyEdited = true;
+          });
+        }
+        if (nameInput && rateInput) {
+          nameInput.addEventListener('input', () => {
+            if (rateManuallyEdited) return;
+            const isSteelCement = /(sariya|saria|steel|tmt|\biron\b|rebar|loha|cement|सरिया|सीमेंट|लोहा|स्टील)/i.test(nameInput.value);
+            rateInput.value = isSteelCement ? '3' : '7';
+          });
+        }
+
         const fileInput = document.getElementById('swal-cat-file');
         const previewDiv = document.getElementById('swal-cat-img-preview');
         const previewImg = document.getElementById('swal-cat-img-elem');
@@ -368,6 +387,21 @@ export default function Categories() {
         </div>
       </div>
 
+      {/* Dynamic Commission Policy Banner */}
+      <div className="bg-gradient-to-r from-emerald-50 via-blue-50 to-amber-50 border border-slate-200/80 rounded-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-700">
+          <FiPercent className="text-primary shrink-0" size={16} />
+          <span>
+            {isEnglish
+              ? 'Active Commission Policy: 3% on Sariya (Steel) & Cement • 7% on all other materials'
+              : 'सक्रिय कमीशन नीति: सरिया (स्टील) और सीमेंट पर 3% • बाकी सभी मटेरियल पर 7%'}
+          </span>
+        </div>
+        <span className="text-[11px] font-bold text-slate-500">
+          {isEnglish ? 'Editable per category or in Settings' : 'हर कैटेगरी या Settings से बदल सकते हैं'}
+        </span>
+      </div>
+
       {/* Table Card */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
         {loading ? (
@@ -393,6 +427,7 @@ export default function Categories() {
                   <Th color="slate.500" fontSize="11px">{t('colCommissionType')}</Th>
                   <Th color="slate.500" fontSize="11px">{t('colCommissionRate')}</Th>
                   <Th color="slate.500" fontSize="11px">{t('colAssociatedVendors')}</Th>
+                  <Th color="slate.500" fontSize="11px">{isEnglish ? 'Materials / Items' : 'मटेरियल (Materials)'}</Th>
                   <Th color="slate.500" fontSize="11px">{t('colStandardUnits')}</Th>
                   <Th color="slate.500" fontSize="11px">{t('status')}</Th>
                   <Th color="slate.500" fontSize="11px" textAlign="right">{t('action')}</Th>
@@ -456,6 +491,24 @@ export default function Categories() {
                       </div>
                     </Td>
 
+                    {/* Materials Count & Quick View */}
+                    <Td fontSize="12px">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMaterialSearch('');
+                          setSelectedCategoryMaterials(cat);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs transition-colors"
+                      >
+                        <FiPackage size={13} />
+                        <span>
+                          {cat.totalProducts ?? cat.activeProducts ?? 0}{' '}
+                          {isEnglish ? 'Materials' : 'मटेरियल'}
+                        </span>
+                      </button>
+                    </Td>
+
                     {/* Units */}
                     <Td maxW="200px">
                       {Array.isArray(cat.units) && cat.units.length > 0 ? (
@@ -490,6 +543,16 @@ export default function Categories() {
                     {/* Actions */}
                     <Td textAlign="right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => {
+                            setMaterialSearch('');
+                            setSelectedCategoryMaterials(cat);
+                          }}
+                          title={isEnglish ? 'View Materials' : 'मटेरियल देखें'}
+                          className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                        >
+                          <FiEye size={15} />
+                        </button>
                         <button 
                           onClick={() => handleEditCategory(cat)}
                           title={t('edit')}
@@ -513,6 +576,161 @@ export default function Categories() {
           </div>
         )}
       </div>
+
+      {/* Category Materials Viewer Modal */}
+      {selectedCategoryMaterials && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setSelectedCategoryMaterials(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="p-5 sm:p-6 border-b border-slate-100 flex items-center justify-between gap-4 bg-slate-50/70">
+              <div className="flex items-center gap-3 min-w-0">
+                {selectedCategoryMaterials.image || selectedCategoryMaterials.icon ? (
+                  <img
+                    src={formatImageUrl(selectedCategoryMaterials.image || selectedCategoryMaterials.icon)}
+                    alt={selectedCategoryMaterials.name}
+                    className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-xl bg-blue-50 text-primary flex items-center justify-center font-black text-sm shrink-0">
+                    {selectedCategoryMaterials.name.substring(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <h3 className="text-lg font-black text-slate-900 truncate">
+                    {selectedCategoryMaterials.name} — {isEnglish ? 'Category Materials' : 'कैटेगरी के मटेरियल'}
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium">
+                    {(selectedCategoryMaterials.materials || []).length}{' '}
+                    {isEnglish ? 'Total Materials' : 'कुल मटेरियल'} •{' '}
+                    {selectedCategoryMaterials.totalVendors || 0}{' '}
+                    {isEnglish ? 'Vendors' : 'वेंडर्स'} •{' '}
+                    {selectedCategoryMaterials.commissionType === 'percentage'
+                      ? `${selectedCategoryMaterials.commissionRate}% Commission`
+                      : `₹${selectedCategoryMaterials.commissionRate} Commission`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCategoryMaterials(null)}
+                className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-xl transition-colors"
+              >
+                <FiX size={20} />
+              </button>
+            </div>
+
+            {/* Modal Search */}
+            <div className="px-5 sm:px-6 pt-4 pb-2">
+              <div className="relative">
+                <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                <input
+                  type="text"
+                  value={materialSearch}
+                  onChange={(e) => setMaterialSearch(e.target.value)}
+                  placeholder={isEnglish ? 'Search material name, brand, or vendor...' : 'मटेरियल का नाम, ब्रांड या वेंडर खोजें...'}
+                  className="w-full bg-slate-50 pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:bg-white focus:border-primary focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Materials List */}
+            <div className="p-5 sm:p-6 overflow-y-auto flex-1">
+              {(() => {
+                const q = materialSearch.trim().toLowerCase();
+                const mats = (selectedCategoryMaterials.materials || []).filter((m) => {
+                  if (!q) return true;
+                  return (
+                    (m.name || '').toLowerCase().includes(q) ||
+                    (m.vendorName || '').toLowerCase().includes(q) ||
+                    (m.brandName || '').toLowerCase().includes(q) ||
+                    (m.qualityGrade || '').toLowerCase().includes(q)
+                  );
+                });
+
+                if (mats.length === 0) {
+                  return (
+                    <div className="text-center py-12 bg-slate-50 rounded-2xl border border-slate-100 text-slate-400">
+                      <FiPackage size={36} className="mx-auto mb-2 opacity-40" />
+                      <p className="text-xs font-bold text-slate-600">
+                        {isEnglish ? 'No materials found in this category' : 'इस कैटेगरी में कोई मटेरियल नहीं मिला'}
+                      </p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {mats.map((mat) => {
+                      const hasDisc = mat.discountPrice != null && mat.discountPrice > 0 && mat.discountPrice < mat.price;
+                      return (
+                        <div
+                          key={mat._id}
+                          className="p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-blue-300 transition-colors flex items-start gap-3"
+                        >
+                          {mat.image ? (
+                            <img
+                              src={formatImageUrl(mat.image)}
+                              alt={mat.name}
+                              className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                              <FiPackage size={18} />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-xs font-extrabold text-slate-900 truncate">{mat.name}</p>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                  mat.inStock && mat.isActive
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-red-50 text-red-600'
+                                }`}
+                              >
+                                {mat.inStock && mat.isActive ? 'In Stock' : 'Out / Hidden'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] font-semibold text-blue-700 truncate mt-0.5">
+                              {mat.vendorName}
+                            </p>
+                            {(mat.brandName || mat.qualityGrade) && (
+                              <p className="text-[10.5px] text-slate-500 truncate">
+                                {[mat.brandName, mat.qualityGrade].filter(Boolean).join(' • ')}
+                              </p>
+                            )}
+                            <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-100">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-black text-emerald-700">
+                                  ₹{hasDisc ? mat.discountPrice : mat.price} / {mat.unit}
+                                </span>
+                                {hasDisc && (
+                                  <span className="text-[10.5px] text-slate-400 line-through">
+                                    ₹{mat.price}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[10.5px] font-semibold text-slate-500">
+                                Stock: {mat.availableStock} {mat.stockUnit || mat.unit}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

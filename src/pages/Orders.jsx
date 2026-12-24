@@ -162,6 +162,26 @@ export default function Orders() {
   };
 
   const handleViewOrder = (order) => {
+    const advPct = order.advancePercentage ?? 25;
+    const matAmt =
+      order.materialAmount > 0
+        ? order.materialAmount
+        : Math.max(0, (order.totalAmount || 0) - (order.deliveryCharge || 0));
+    const advAmt =
+      order.advanceAmount > 0
+        ? order.advanceAmount
+        : Math.round((matAmt * advPct) / 100);
+    const advMode =
+      order.advancePaymentMode ||
+      (order.paymentMode === 'Online' || (order.advancePaid || 0) > 0 ? 'Online' : 'COD');
+    const advStatus =
+      order.advancePaymentStatus ||
+      ((order.advancePaid || 0) > 0 ? 'Paid' : 'Pending (COD)');
+    const balAmt =
+      order.balanceAmount != null
+        ? order.balanceAmount
+        : Math.max(0, (order.totalAmount || 0) - (order.advancePaid || 0));
+
     const timelineHtml =
       Array.isArray(order.timeline) && order.timeline.length > 0
         ? `<div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid #e2e8f0;">
@@ -191,7 +211,12 @@ export default function Orders() {
           <p><strong>${t('lblDriver')}</strong> ${escapeHtml(order.driver || t('notAssignedYet'))}${order.vehicleNumber ? ` (${escapeHtml(order.vehicleNumber)})` : ''}</p>
           <p><strong>${t('lblDeliveryOtp')}</strong> <span style="font-family: monospace; font-weight: bold; color: #0052CC;">${escapeHtml(order.deliveryOtp || '4826')}</span></p>
           <hr style="margin: 10px 0; border: none; border-top: 1px solid #e2e8f0;">
+          <p><strong>${isEnglish ? 'Material Rate:' : 'मटेरियल मूल्य:'}</strong> ₹${matAmt.toLocaleString()} | <strong>${isEnglish ? 'Delivery:' : 'डिलीवरी:'}</strong> ₹${(order.deliveryCharge || 0).toLocaleString()}</p>
           <p><strong>${t('lblTotalOrderAmount')}</strong> ₹${(order.totalAmount || 0).toLocaleString()}</p>
+          <div style="margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe;">
+            <p style="margin:0;"><strong>${advPct}% ${isEnglish ? 'Material Advance:' : 'मटेरियल एडवांस:'}</strong> ₹${advAmt.toLocaleString()} <span style="font-weight:700; color:${advStatus === 'Paid' ? '#16a34a' : '#d97706'};">(${escapeHtml(advMode)} • ${escapeHtml(advStatus)})</span></p>
+            <p style="margin:2px 0 0;"><strong>${isEnglish ? 'Paid Upfront:' : 'अग्रिम जमा:'}</strong> ₹${(order.advancePaid || 0).toLocaleString()} &nbsp;|&nbsp; <strong>${isEnglish ? 'Balance Due:' : 'बाकी राशि:'}</strong> <span style="font-weight:700; color:${balAmt > 0 ? '#d97706' : '#16a34a'};">₹${balAmt.toLocaleString()}</span></p>
+          </div>
           <p><strong>${t('lblAdminCommission')}</strong> ₹${order.adminCommission || 0}</p>
           <p><strong>${t('lblPaymentMode')}</strong> ${escapeHtml(order.paymentMode)} (${escapeHtml(order.paymentStatus || 'Pending')})</p>
           <p><strong>${t('lblOrderStatus')}</strong> <b>${escapeHtml(order.status)}</b>${order.internalStatus ? ` <span style="color:#64748b;">(${escapeHtml(order.internalStatus)})</span>` : ''}</p>
@@ -318,12 +343,20 @@ export default function Orders() {
               <input id="swal-order-amount" type="number" class="swal2-input" placeholder="28000" style="margin: 0; width: 100%;">
             </div>
             <div>
-              <label><b>${isEnglish ? 'Payment Mode:' : 'भुगतान विधि:'}</b></label>
-              <select id="swal-order-pay" class="swal2-input" style="margin: 0; width: 100%;">
-                <option value="COD">Cash on Delivery (COD)</option>
-                <option value="Online Paid">Online Paid (UPI/Card)</option>
+              <label><b>${isEnglish ? '25% Advance Mode:' : '25% एडवांस माध्यम:'}</b></label>
+              <select id="swal-order-adv-pay" class="swal2-input" style="margin: 0; width: 100%;">
+                <option value="Online">Advance Online (UPI/Card)</option>
+                <option value="COD">Advance COD (Cash)</option>
               </select>
             </div>
+          </div>
+
+          <div>
+            <label><b>${isEnglish ? 'Remaining Balance Payment Mode:' : 'बाकी राशि भुगतान विधि:'}</b></label>
+            <select id="swal-order-pay" class="swal2-input" style="margin: 0; width: 100%;">
+              <option value="COD">Balance on Delivery (COD)</option>
+              <option value="Online">Full Online Paid (UPI/Card)</option>
+            </select>
           </div>
 
           <label><b>${isEnglish ? 'Site Delivery Address:' : 'साइट डिलीवरी पता:'}</b></label>
@@ -341,6 +374,7 @@ export default function Orders() {
         const vendor = document.getElementById('swal-order-vendor').value;
         const items = document.getElementById('swal-order-items').value;
         const totalAmount = document.getElementById('swal-order-amount').value;
+        const advancePaymentMode = document.getElementById('swal-order-adv-pay').value;
         const paymentMode = document.getElementById('swal-order-pay').value;
         const siteAddress = document.getElementById('swal-order-site').value;
 
@@ -355,6 +389,8 @@ export default function Orders() {
           vendor: vendor || 'Direct Contractor Store',
           items,
           totalAmount: Number(totalAmount),
+          advancePaymentMode,
+          balancePaymentMode: paymentMode,
           paymentMode,
           siteAddress,
         };
@@ -523,9 +559,52 @@ export default function Orders() {
                       ₹{order.adminCommission || 0}
                     </Td>
                     <Td fontSize="11px">
-                      <span className={`px-2 py-0.5 rounded font-bold ${order.paymentMode === 'COD' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>
-                        {order.paymentMode}
-                      </span>
+                      {(() => {
+                        const advPct = order.advancePercentage ?? 25;
+                        const matAmt =
+                          order.materialAmount > 0
+                            ? order.materialAmount
+                            : Math.max(0, (order.totalAmount || 0) - (order.deliveryCharge || 0));
+                        const advAmt =
+                          order.advanceAmount > 0
+                            ? order.advanceAmount
+                            : Math.round((matAmt * advPct) / 100);
+                        const advMode =
+                          order.advancePaymentMode ||
+                          (order.paymentMode === 'Online' || (order.advancePaid || 0) > 0 ? 'Online' : 'COD');
+                        const advPaidFlag =
+                          order.advancePaymentStatus === 'Paid' ||
+                          (order.advancePaid || 0) > 0 ||
+                          order.paymentMode === 'Online';
+                        const balAmt =
+                          order.balanceAmount != null
+                            ? order.balanceAmount
+                            : Math.max(0, (order.totalAmount || 0) - (order.advancePaid || 0));
+                        return (
+                          <div className="space-y-1">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded font-bold ${
+                                order.paymentMode === 'Online'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-amber-50 text-amber-700'
+                              }`}
+                            >
+                              {order.paymentMode}
+                            </span>
+                            <p className="text-[10px] font-bold text-slate-700">
+                              {advPct}% Adv: ₹{advAmt.toLocaleString()}{' '}
+                              <span className={advPaidFlag ? 'text-emerald-600' : 'text-amber-600'}>
+                                ({advMode}{advPaidFlag ? ' Paid' : ' COD'})
+                              </span>
+                            </p>
+                            {balAmt > 0 && (
+                              <p className="text-[10px] font-semibold text-slate-500">
+                                Bal: ₹{balAmt.toLocaleString()}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </Td>
                     <Td>
                       <select

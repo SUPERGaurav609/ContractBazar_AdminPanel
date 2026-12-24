@@ -452,9 +452,30 @@ export default function Commissions() {
                       ₹{((tx.totalAmount || 0) - (tx.adminCommission || 0)).toLocaleString()}
                     </Td>
                     <Td fontSize="11px">
-                      <span className={`px-2 py-0.5 rounded font-bold ${tx.paymentMode === 'COD' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>
-                        {tx.paymentMode}
-                      </span>
+                      {(() => {
+                        const advPct = tx.advancePercentage ?? 25;
+                        const matAmt =
+                          tx.materialAmount > 0
+                            ? tx.materialAmount
+                            : Math.max(0, (tx.totalAmount || 0) - (tx.deliveryCharge || 0));
+                        const advAmt =
+                          tx.advanceAmount > 0
+                            ? tx.advanceAmount
+                            : Math.round((matAmt * advPct) / 100);
+                        const advMode =
+                          tx.advancePaymentMode ||
+                          (tx.paymentMode === 'Online' || (tx.advancePaid || 0) > 0 ? 'Online' : 'COD');
+                        return (
+                          <div className="space-y-0.5">
+                            <span className={`inline-block px-2 py-0.5 rounded font-bold ${tx.paymentMode === 'COD' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>
+                              {tx.paymentMode}
+                            </span>
+                            <p className="text-[10px] font-semibold text-slate-600">
+                              {advPct}% Adv: ₹{advAmt.toLocaleString()} ({advMode})
+                            </p>
+                          </div>
+                        );
+                      })()}
                     </Td>
                     <Td>
                       <Badge
